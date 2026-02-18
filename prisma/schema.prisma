@@ -1,0 +1,184 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["fullTextSearch", "fullTextIndex"]
+}
+
+datasource db {
+  provider = "postgresql" // Switch to "sqlite" for local dev if needed, typically "postgresql" for V1
+  url      = env("DATABASE_URL")
+  relationMode = "prisma"
+}
+
+model Organization {
+  id            String @id @default(uuid())
+  name          String
+  imageUrl      String? 
+  inviteCode    String? @unique
+  
+  stripeCustomerId       String? @unique
+  stripeSubscriptionId   String? @unique
+  stripePriceId          String?
+  stripeCurrentPeriodEnd DateTime?
+
+  users         Member[]
+  courses       Course[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model User {
+  id            String @id @default(uuid())
+  externalId    String @unique // Clerk User ID
+  email         String @unique
+  name          String?
+  imageUrl      String?
+
+  memberships   Member[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+enum MemberRole {
+  ADMIN
+  INSTRUCTOR
+  STUDENT
+}
+
+model Member {
+  id            String @id @default(uuid())
+  role          MemberRole @default(STUDENT)
+  
+  userId        String
+  user          User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model Course {
+  id            String @id @default(uuid())
+  title         String
+  description   String? @db.Text
+  imageUrl      String?
+  price         Float?
+  isPublished   Boolean @default(false)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  categoryId    String?
+  category      Category? @relation(fields: [categoryId], references: [id])
+
+  attachments   Attachment[]
+  chapters      Chapter[]
+  purchases     Purchase[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([organizationId])
+}
+
+model Category {
+  id            String @id @default(uuid())
+  name          String @unique
+  courses       Course[]
+}
+
+model Attachment {
+  id            String @id @default(uuid())
+  name          String
+  url           String @db.Text
+
+  courseId      String
+  course        Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([courseId])
+}
+
+model Chapter {
+  id            String @id @default(uuid())
+  title         String
+  description   String? @db.Text
+  videoUrl      String? @db.Text
+  position      Int
+  isPublished   Boolean @default(false)
+  isFree        Boolean @default(false)
+
+  muxData       MuxData?
+
+  courseId      String
+  course        Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  userProgress  UserProgress[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([courseId])
+}
+
+model MuxData {
+  id            String @id @default(uuid())
+  assetId       String
+  playbackId    String?
+
+  chapterId     String @unique
+  chapter       Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+model UserProgress {
+  id            String @id @default(uuid())
+  userId        String // Clerk ID or Internal ID? Let's use Internal userId here to be safe, or External if strictly Clerk
+  // Using Internal User ID for consistency
+  
+  chapterId     String
+  chapter       Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  isCompleted   Boolean @default(false)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([chapterId])
+  @@unique([userId, chapterId])
+}
+
+model Purchase {
+  id            String @id @default(uuid())
+  userId        String
+
+  courseId      String
+  course        Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([courseId])
+  @@unique([userId, courseId])
+}
+
+model StripeCustomer {
+  id            String @id @default(uuid())
+  userId        String @unique
+  stripeCustomerId String @unique
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
